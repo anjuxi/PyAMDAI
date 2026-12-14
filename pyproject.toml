@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=65", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyamdai"
+dynamic = ["version"]
+description = "Pure-Python AI framework accelerated by AMD GPUs through OpenCL."
+readme = "readme.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "谙弆悕博士（Ailan Anjuxi）", email = "anjuxi.ME@outlook.com" },
+]
+keywords = [
+    "amd", "opencl", "gpu", "deep-learning", "tensor", "framework",
+    "machine-learning", "neural-network", "transformer",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+dependencies = [
+    "pyamdc>=0.1.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.0",
+    "twine>=5.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/anjuxi/pyamdai"
+Repository = "https://github.com/anjuxi/pyamdai"
+Documentation = "https://github.com/anjuxi/pyamdai/blob/main/tutorial.md"
+Changelog = "https://github.com/anjuxi/pyamdai/releases"
+Issues = "https://github.com/anjuxi/pyamdai/issues"
+
+[tool.setuptools]
+include-package-data = true
+license-files = ["LICENSE"]
+
+[tool.setuptools.packages.find]
+include = ["pyamdai*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "pyamdai._version.__version__" }
