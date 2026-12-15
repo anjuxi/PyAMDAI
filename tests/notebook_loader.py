@@ -6,7 +6,7 @@ from pathlib import Path;
 
 def load_notebook_definitions():
     # 功能：执行 Notebook 中带有 project_code 标记的代码单元。
-    # 参数：无，优先读取 PYAMDAI_DEMO 环境变量，其次查找项目内和同级 demo 目录。
+    # args：无，优先读取 PYAMDAI_DEMO 环境变量，其次查找项目内和同级 demo 目录。
     # 返回值：包含文本工具和 TransformerLM 的定义字典。
     root = Path(__file__).resolve().parents[1];
     candidates = [];

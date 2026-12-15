@@ -1,46 +1,43 @@
-# 通用训练器：统一管理梯度、学习率调度、梯度裁剪和优化器更新。
-import math;
+"""训练器：把梯度清零、学习率调度、裁剪和优化器更新串在一起。"""
 
-from .optim import Adam, clip_grad_norm;
-
-
+import math
+from .optim import Adam, clip_grad_norm
 class Trainer:
+    # 缺省用 Adam；传入优化器时必须和参数列表一致，避免更新错对象。
     def __init__(self, engine, parameters=None, lr=1.5e-3, warmup_steps=100, optimizer=None, grad_clip=None):
-        # 功能：创建与模型结构无关的训练器。
-        # 参数：parameters 是参数列表，optimizer 可传入自定义优化器，grad_clip 是可选梯度范数上限。
-        # 返回值：训练器对象。
         if optimizer is None:
             if parameters is None:
-                raise ValueError("未提供优化器时必须给出参数列表。");
-            optimizer = Adam(engine, parameters);
+                raise ValueError("A parameter list is required when no optimizer is given.")
+            optimizer = Adam(engine, parameters)
         elif parameters is not None and list(parameters) != optimizer.parameters:
-            raise ValueError("Trainer 与优化器管理的参数不一致。");
-        self.optimizer = optimizer;
-        self.lr = lr;
-        self.warmup_steps = max(1, warmup_steps);
-        self.grad_clip = grad_clip;
-
+            raise ValueError("Trainer and optimizer manage different parameters.")
+        if isinstance(lr, bool) or not isinstance(lr, (int, float)) or lr <= 0:
+            raise ValueError("Learning rate must be positive.")
+        if isinstance(warmup_steps, bool) or not isinstance(warmup_steps, int) or warmup_steps < 0:
+            raise ValueError("warmup_steps must be a non-negative int.")
+        if grad_clip is not None and (
+            isinstance(grad_clip, bool) or not isinstance(grad_clip, (int, float)) or grad_clip <= 0
+        ):
+            raise ValueError("grad_clip must be positive when provided.")
+        self.optimizer = optimizer
+        self.lr = lr
+        self.warmup_steps = max(1, warmup_steps)
+        self.grad_clip = grad_clip
     def zero_grad(self, engine):
-        # 功能：清空全部参数梯度。
-        # 参数：engine 用于执行填充内核。
-        # 返回值：无。
-        self.optimizer.zero_grad(engine);
-
+        self.optimizer.zero_grad(engine)
     def current_lr(self, step, total_steps):
-        # 功能：计算预热加余弦退火学习率。
-        # 参数：step 和 total_steps 都从训练循环传入。
-        # 返回值：当前步学习率。
-        warmup = min(1.0, step / self.warmup_steps);
-        decay_steps = max(1, total_steps - self.warmup_steps);
-        progress = min(1.0, max(0.0, (step - self.warmup_steps) / decay_steps));
-        cosine = 0.1 + 0.45 * (1.0 + math.cos(math.pi * progress));
-        return self.lr * warmup * cosine;
-
+        # 先线性预热再余弦退火，避免训练初期步长过大把模型带偏。
+        for name, value in (("step", step), ("total_steps", total_steps)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive int.")
+        warmup = min(1.0, step / self.warmup_steps)
+        decay_steps = max(1, total_steps - self.warmup_steps)
+        progress = min(1.0, max(0.0, (step - self.warmup_steps) / decay_steps))
+        cosine = 0.1 + 0.45 * (1.0 + math.cos(math.pi * progress))
+        return self.lr * warmup * cosine
     def update(self, engine, step, total_steps):
-        # 功能：按需裁剪梯度，再使用优化器更新参数。
-        # 参数：step 从 1 开始，total_steps 用于学习率退火。
-        # 返回值：无。
+        # 裁剪放在更新前，且整步结束后同步一次即可。
         if self.grad_clip is not None:
-            clip_grad_norm(engine, self.optimizer.parameters, self.grad_clip);
-        self.optimizer.step(engine, self.current_lr(step, total_steps), step);
-        engine.finish();
+            clip_grad_norm(engine, self.optimizer.parameters, self.grad_clip)
+        self.optimizer.step(engine, self.current_lr(step, total_steps), step)
+        engine.finish()

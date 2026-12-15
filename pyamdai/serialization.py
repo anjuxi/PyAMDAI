@@ -1,61 +1,49 @@
-# 通用参数保存和加载，只记录参数形状与数值，不绑定具体模型结构。
-import struct;
-from array import array;
-from pathlib import Path;
+"""通用参数文件：魔数 + 参数个数 + 每个张量的形状和 FP32 数据。"""
 
-V_参数魔数 = b"AMDAIWT1";
-V_文件头格式 = "<8sI";
-V_形状格式 = "<II";
-
-
+import struct
+from array import array
+from pathlib import Path
+WEIGHTS_MAGIC = b"AMDAIWT1"
+HEADER_FMT = "<8sI"
+SHAPE_FMT = "<II"
 def _parameter_list(parameters):
-    # 功能：同时接受模块和参数可迭代对象。
-    # 参数：parameters 是带 parameters() 的模块或参数序列。
-    # 返回值：参数列表。
-    return list(parameters.parameters() if hasattr(parameters, "parameters") else parameters);
-
-
+    # 既接受模型对象，也接受已经取好的 Parameter 列表。
+    return list(parameters.parameters() if hasattr(parameters, "parameters") else parameters)
 def save_parameters(engine, parameters, path):
-    # 功能：保存任意模块的参数形状和值。
-    # 参数：parameters 是模块或参数序列，path 是目标文件。
-    # 返回值：无，父目录不存在时自动创建。
-    parameters = _parameter_list(parameters);
-    target = Path(path);
-    target.parent.mkdir(parents=True, exist_ok=True);
+    # 按参数顺序写入形状和数据，文件本身不记录网络结构。
+    parameters = _parameter_list(parameters)
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("wb") as file:
-        file.write(struct.pack(V_文件头格式, V_参数魔数, len(parameters)));
+        file.write(struct.pack(HEADER_FMT, WEIGHTS_MAGIC, len(parameters)))
         for parameter in parameters:
-            value = parameter.value;
-            file.write(struct.pack(V_形状格式, value.rows, value.cols));
-            file.write(array("f", engine.to_host(value)).tobytes());
-
-
+            value = parameter.value
+            file.write(struct.pack(SHAPE_FMT, value.rows, value.cols))
+            file.write(array("f", engine.to_host(value)).tobytes())
 def load_parameters(engine, parameters, path):
-    # 功能：把通用参数文件加载到已有模块中。
-    # 参数：parameters 必须与保存时的参数数量和形状一致。
-    # 返回值：无，参数值原地替换，梯度保持不动。
-    parameters = _parameter_list(parameters);
-    data = Path(path).read_bytes();
-    header_size = struct.calcsize(V_文件头格式);
+    # 读回时逐项校验魔数、个数、形状与字节长度，避免错位装载。
+    parameters = _parameter_list(parameters)
+    data = Path(path).read_bytes()
+    header_size = struct.calcsize(HEADER_FMT)
     if len(data) < header_size:
-        raise ValueError("参数文件过短。");
-    magic, count = struct.unpack_from(V_文件头格式, data);
-    if magic != V_参数魔数 or count != len(parameters):
-        raise ValueError("参数文件格式或参数数量不匹配。");
-    offset = header_size;
+        raise ValueError("Parameter file is too short.")
+    magic, count = struct.unpack_from(HEADER_FMT, data)
+    if magic != WEIGHTS_MAGIC or count != len(parameters):
+        raise ValueError("Parameter file format or parameter count mismatch.")
+    offset = header_size
     for parameter in parameters:
-        if offset + struct.calcsize(V_形状格式) > len(data):
-            raise ValueError("参数文件缺少形状信息。");
-        rows, cols = struct.unpack_from(V_形状格式, data, offset);
-        offset += struct.calcsize(V_形状格式);
+        if offset + struct.calcsize(SHAPE_FMT) > len(data):
+            raise ValueError("Parameter file is missing shape information.")
+        rows, cols = struct.unpack_from(SHAPE_FMT, data, offset)
+        offset += struct.calcsize(SHAPE_FMT)
         if (rows, cols) != parameter.value.shape:
-            raise ValueError("参数文件中的张量形状不匹配。");
-        byte_count = rows * cols * 4;
+            raise ValueError("Tensor shape in the parameter file does not match.")
+        byte_count = rows * cols * 4
         if offset + byte_count > len(data):
-            raise ValueError("参数文件中的张量数据不完整。");
-        values = array("f");
-        values.frombytes(data[offset:offset + byte_count]);
-        parameter.value = engine.from_host(values.tolist(), rows, cols);
-        offset += byte_count;
+            raise ValueError("Tensor data in the parameter file is incomplete.")
+        values = array("f")
+        values.frombytes(data[offset:offset + byte_count])
+        parameter.value = engine.from_host(values.tolist(), rows, cols)
+        offset += byte_count
     if offset != len(data):
-        raise ValueError("参数文件末尾存在多余数据。");
+        raise ValueError("Trailing data in the parameter file.")

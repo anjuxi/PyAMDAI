@@ -17,15 +17,15 @@ failures = [];
 
 def relative_error(got, want):
     # 功能：计算带小分母保护的相对误差。
-    # 参数：got 是框架结果，want 是参考结果。
+    # args：got 是框架结果，want 是参考结果。
     # 返回值：非负浮点误差。
     return abs(got - want) / (abs(want) + 1e-4);
 
 
 def check(name, error, tolerance):
     # 功能：记录并打印一项校验。
-    # 参数：name 是项目名，error 是误差，tolerance 是容差。
-    # 返回值：无，超差时记入全局失败列表。
+    # args：name 是项目名，error 是误差，tolerance 是容差。
+    # 返回值：无，超差时记入全局failures列表。
     passed = math.isfinite(error) and error <= tolerance;
     print(f"[校验] {name:<30} 误差 {error:.3e} | 容差 {tolerance:.1e} | {'通过' if passed else '超差'}！");
     if not passed:
@@ -34,7 +34,7 @@ def check(name, error, tolerance):
 
 def random_values(count, stddev, seed):
     # 功能：生成可复现的主机随机数据。
-    # 参数：count 是数量，stddev 是标准差，seed 是种子。
+    # args：count 是数量，stddev 是标准差，seed 是种子。
     # 返回值：浮点列表。
     generator = random.Random(seed);
     return [generator.gauss(0.0, stddev) for _ in range(count)];
@@ -42,14 +42,14 @@ def random_values(count, stddev, seed):
 
 def max_index(values):
     # 功能：找绝对值最大的元素位置。
-    # 参数：values 是数值列表。
+    # args：values 是数值列表。
     # 返回值：最大元素下标。
     return max(range(len(values)), key=lambda index: abs(values[index]));
 
 
 def test_gemm(engine):
     # 功能：验证矩阵乘法。
-    # 参数：engine 是张量引擎。
+    # args：engine 是张量引擎。
     # 返回值：无。
     m, k, n = 8, 6, 5;
     a_values = random_values(m * k, 1.0, 1);
@@ -66,7 +66,7 @@ def test_gemm(engine):
 
 def test_gelu(engine):
     # 功能：验证 GELU 前向和导数。
-    # 参数：engine 是张量引擎。
+    # args：engine 是张量引擎。
     # 返回值：无。
     host = [index * 0.25 for index in range(-12, 13)];
     z = engine.from_host(host, 1, len(host));
@@ -88,8 +88,8 @@ def test_gelu(engine):
 
 
 def test_layernorm(engine):
-    # 功能：验证层归一化前向、输入梯度和参数梯度。
-    # 参数：engine 是张量引擎。
+    # 功能：验证层归一化前向、输入梯度和args梯度。
+    # args：engine 是张量引擎。
     # 返回值：无。
     rows, cols = 4, 8;
     x_values = random_values(rows * cols, 1.0, 3);
@@ -114,8 +114,8 @@ def test_layernorm(engine):
     dx = engine.layernorm_backward(x, gamma, dout, mean, inv_std, dgamma, dbeta);
 
     def loss_of(xv, gv, bv):
-        # 功能：用主机参数计算层归一化加权和。
-        # 参数：xv、gv、bv 分别是输入、缩放和平移。
+        # 功能：用主机args计算层归一化加权和。
+        # args：xv、gv、bv 分别是输入、缩放和平移。
         # 返回值：标量损失。
         lx = engine.from_host(xv, rows, cols);
         lg = engine.from_host(gv, 1, cols);
@@ -148,7 +148,7 @@ def test_layernorm(engine):
 
 def test_attention(engine):
     # 功能：用输出平方和验证注意力反向传播。
-    # 参数：engine 是张量引擎。
+    # args：engine 是张量引擎。
     # 返回值：无。
     context, dim, heads = 4, 8, 2;
     layer = CausalSelfAttention(engine, context, dim, heads, 31);
@@ -156,7 +156,7 @@ def test_attention(engine):
 
     def loss_of(values):
         # 功能：计算注意力输出平方和的一半。
-        # 参数：values 是主机输入。
+        # args：values 是主机输入。
         # 返回值：标量损失。
         x = engine.from_host(values, context, dim);
         out = layer.forward(engine, x);
@@ -167,8 +167,8 @@ def test_attention(engine):
     dx = layer.backward(engine, engine.clone(out));
 
     def numeric_param(parameter, index):
-        # 功能：对一个参数元素做中心差分。
-        # 参数：parameter 是参数对象，index 是元素下标。
+        # 功能：对一个args元素做中心差分。
+        # args：parameter 是args对象，index 是元素下标。
         # 返回值：数值梯度。
         saved = engine.to_host(parameter.value);
         plus = list(saved);
@@ -197,7 +197,7 @@ def test_attention(engine):
 
 def test_transformer(engine):
     # 功能：对完整 Transformer 的交叉熵损失做梯度校验。
-    # 参数：engine 是张量引擎。
+    # args：engine 是张量引擎。
     # 返回值：无。
     model = TransformerLM(engine, 4, 8, 2, 1, 16, 10);
     index = engine.from_host([1.0, 2.0, 3.0, 4.0], 4, 1);
@@ -205,7 +205,7 @@ def test_transformer(engine):
 
     def loss_of():
         # 功能：计算当前模型在固定窗口上的平均交叉熵。
-        # 参数：无，使用外层输入。
+        # args：无，使用外层输入。
         # 返回值：标量损失。
         logits = model.forward(engine, index);
         _, losses = engine.softmax_ce_forward(logits, target);
@@ -218,8 +218,8 @@ def test_transformer(engine):
     model.backward(engine, engine.softmax_ce_backward(probs, target));
 
     def numeric(parameter, element):
-        # 功能：对模型参数做中心差分。
-        # 参数：parameter 和 element 指定一个标量。
+        # 功能：对模型args做中心差分。
+        # args：parameter 和 element 指定一个标量。
         # 返回值：数值梯度。
         saved = engine.to_host(parameter.value);
         plus = list(saved);
@@ -249,10 +249,10 @@ def test_transformer(engine):
 
 def main():
     # 功能：运行全部数值自检并汇总结果。
-    # 参数：无。
+    # args：无。
     # 返回值：通过为零，否则为一。
     with Engine() as engine:
-        print(f"AMDAI 算子自检 | 设备 {engine.info.设备名}！");
+        print(f"AMDAI 算子自检 | 设备 {engine.info.device_name}！");
         print("——" * 50);
         test_gemm(engine);
         test_gelu(engine);
@@ -261,7 +261,7 @@ def main():
         test_transformer(engine);
     print("——" * 50);
     if failures:
-        print(f"[失败] 共 {len(failures)} 项超差：{'、'.join(failures)}！");
+        print(f"[failures] 共 {len(failures)} 项超差：{'、'.join(failures)}！");
         return 1;
     print("✅ 全部算子校验通过！");
     return 0;

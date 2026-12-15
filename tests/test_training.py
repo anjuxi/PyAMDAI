@@ -19,8 +19,8 @@ generate = _notebook_definitions["generate"];
 
 def main():
     # 功能：用小模型跑通训练、模型文件和文本生成。
-    # 参数：无。
-    # 返回值：全部通过为零，断言失败会抛出异常。
+    # args：无。
+    # 返回值：全部通过为零，断言failures会抛出异常。
     text = "天地玄黄，宇宙洪荒。日月盈昃，辰宿列张。" * 12;
     vocab, _, ids = build_vocab(text);
     with Engine() as engine:

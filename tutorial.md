@@ -1,6 +1,6 @@
 # PyAMDAI 使用教程
 
-PyAMDAI 是一个纯 Python AI 开发框架。它通过 PyAMDC 后端调用 OpenCL，把张量计算、反向传播和参数更新放到本机 AMD 显卡上执行。框架本身不包含语料、字符词表或某个固定模型；具体 AI 项目放在与框架同级的 `demo` 目录，不随框架发布。
+PyAMDAI 是一个纯 Python AI 开发框架。它通过同级的 PyAMDC 调用 OpenCL，把张量计算、反向传播和参数更新放到本机 AMD 显卡上执行。框架本身不包含语料、字符词表或某个固定模型；具体项目（例如字符级语言模型）与框架同级放置，不随框架发布。
 
 本教程从环境准备开始，依次介绍张量、网络层、损失函数、训练器、数据加载、评估、参数保存和 Transformer 示例。
 
@@ -38,20 +38,25 @@ flowchart TD
 - Windows。
 - 支持 OpenCL 的 AMD 显卡及驱动。
 - Python 3.9 或更高版本，当前测试环境为 Python 3.11.9。
-- PyAMDC 后端，安装时自动带入。
+- 同级目录里的 PyAMDC，本阶段不走 pip 安装。
 
-```powershell
-pip install pyamdai
+工作区按下面的结构摆放：
+
+```text
+工作区/
+├── PyAMDC/
+├── PyAMDAI/
+└── 项目：字符级语言模型/
 ```
 
-框架不需要 NumPy、PyTorch 或其他第三方 Python 包。
+`pyamdai/__init__.py` 在导入张量模块前调用 `ensure_sibling_pyamdc()`，把 `<工作区>/PyAMDC` 插入 `sys.path`；同级包缺失时抛带具体路径的英文 `ImportError`，不会去 site-packages 里找另一份。框架不需要 NumPy、PyTorch 或其他第三方 Python 包。
 
 ### 2.2 检查后端
 
 先列出本机显卡，再初始化编号 0 的引擎：
 
 ```powershell
-python -c "from pyamdai import Engine; print(Engine.list_devices()); engine = Engine(0); print(engine.info.设备名); engine.close()"
+python -c "from pyamdai import Engine; print(Engine.list_devices()); engine = Engine(0); print(engine.info.device_name); engine.close()"
 ```
 
 如果能够打印显卡名称，说明 PyAMDC、OpenCL 和显卡均已接通。
@@ -61,41 +66,41 @@ python -c "from pyamdai import Engine; print(Engine.list_devices()); engine = En
 下面建立一个 `4 -> 16 -> 3` 的分类网络。示例只有两条样本，目的是展示完整 API 调用顺序。
 
 ```python
-from pyamdai import AdamW, CrossEntropyLoss, Engine, Linear, ReLU, Sequential, Trainer;
+from pyamdai import AdamW, CrossEntropyLoss, Engine, Linear, ReLU, Sequential, Trainer
 
 with Engine(0) as engine:
     model = Sequential(
         Linear(engine, 4, 16, seed=1),
         ReLU(),
         Linear(engine, 16, 3, seed=2),
-    );
-    loss_fn = CrossEntropyLoss();
-    optimizer = AdamW(engine, model.parameters(), weight_decay=0.01);
+    )
+    loss_fn = CrossEntropyLoss()
+    optimizer = AdamW(engine, model.parameters(), weight_decay=0.01)
     trainer = Trainer(
         engine,
         optimizer=optimizer,
         lr=1e-3,
         warmup_steps=10,
         grad_clip=1.0,
-    );
+    )
 
     features = [
         0.1, 0.2, 0.3, 0.4,
         0.5, 0.4, 0.3, 0.2,
-    ];
-    targets = [1.0, 2.0];
-    x = engine.from_host(features, 2, 4);
-    y = engine.from_host(targets, 2, 1);
+    ]
+    targets = [1.0, 2.0]
+    x = engine.from_host(features, 2, 4)
+    y = engine.from_host(targets, 2, 1)
 
     for step in range(1, 101):
-        trainer.zero_grad(engine);
-        logits = model(engine, x);
-        loss = loss_fn.forward(engine, logits, y);
-        dlogits = loss_fn.backward(engine);
-        model.backward(engine, dlogits);
-        trainer.update(engine, step, 100);
+        trainer.zero_grad(engine)
+        logits = model(engine, x)
+        loss = loss_fn.forward(engine, logits, y)
+        dlogits = loss_fn.backward(engine)
+        model.backward(engine, dlogits)
+        trainer.update(engine, step, 100)
 
-    print(f"最后一步损失：{loss:.6f}！");
+    print(f"最后一步损失：{loss:.6f}")
 ```
 
 训练顺序固定为：
@@ -114,14 +119,14 @@ with Engine(0) as engine:
 `Tensor` 是二维行主序 FP32 张量，数据保存在显存中。
 
 ```python
-from pyamdai import Engine;
+from pyamdai import Engine
 
-engine = Engine();
-a = engine.from_host([1, 2, 3, 4, 5, 6], 2, 3);
-b = engine.zeros(3, 2);
-print(a.shape);
-print(a.count());
-engine.close();
+engine = Engine()
+a = engine.from_host([1, 2, 3, 4, 5, 6], 2, 3)
+b = engine.zeros(3, 2)
+print(a.shape)
+print(a.count())
+engine.close()
 ```
 
 常用创建和读写接口：
@@ -141,9 +146,9 @@ engine.close();
 ### 4.2 矩阵乘法
 
 ```python
-c = engine.matmul(a, b);       # A @ B
-at_c = engine.matmul_tn(a, c);  # A^T @ C
-ab_t = engine.matmul_nt(a, a);  # A @ A^T
+c = engine.matmul(a, b)       # A @ B
+at_c = engine.matmul_tn(a, c)  # A^T @ C
+ab_t = engine.matmul_nt(a, a)  # A @ A^T
 ```
 
 形状约定：
@@ -157,13 +162,13 @@ ab_t = engine.matmul_nt(a, a);  # A @ A^T
 ### 4.3 逐元素和区域操作
 
 ```python
-engine.axpy(a, b, 0.5);       # a += 0.5 * b
-engine.scale(a, 0.1);         # a *= 0.1
-engine.multiply(a, b);        # a *= b，逐元素
-engine.add_bias(a, bias);     # 每行加同一个偏置
-engine.copy_rect(src, 0, 0, dst, 0, 0, 2, 3);
-engine.accum_rect(src, dst, 0, 0, 2, 3);
-norm_part = engine.sum_squares(a);
+engine.axpy(a, b, 0.5)       # a += 0.5 * b
+engine.scale(a, 0.1)         # a *= 0.1
+engine.multiply(a, b)        # a *= b，逐元素
+engine.add_bias(a, bias)     # 每行加同一个偏置
+engine.copy_rect(src, 0, 0, dst, 0, 0, 2, 3)
+engine.accum_rect(src, dst, 0, 0, 2, 3)
+norm_part = engine.sum_squares(a)
 ```
 
 `to_host()` 会等待相关计算完成并产生主机往返。训练循环中应减少不必要的逐张量下载。
@@ -189,7 +194,7 @@ norm_part = engine.sum_squares(a);
 顺序模型可以直接组合：
 
 ```python
-from pyamdai import Dropout, Linear, ReLU, Sequential, Tanh;
+from pyamdai import Dropout, Linear, ReLU, Sequential, Tanh
 
 model = Sequential(
     Linear(engine, 20, 64),
@@ -197,7 +202,7 @@ model = Sequential(
     Dropout(0.2, seed=7),
     Linear(engine, 64, 8),
     Tanh(),
-);
+)
 ```
 
 也可以使用列表：
@@ -207,7 +212,7 @@ model = Sequential([
     Linear(engine, 20, 64),
     ReLU(),
     Linear(engine, 64, 8),
-]);
+])
 ```
 
 `model.parameters()` 会按层顺序返回全部参数，`model.backward()` 会按相反顺序传播梯度。
@@ -217,27 +222,27 @@ model = Sequential([
 当模型不是简单直线结构时，继承 `Module`：
 
 ```python
-from pyamdai import GELU, Linear, Module;
+from pyamdai import GELU, Linear, Module
 
 
 class CustomMLP(Module):
     def __init__(self, engine):
-        self.hidden = Linear(engine, 4, 16, seed=1);
-        self.activation = GELU();
-        self.output = Linear(engine, 16, 2, seed=2);
+        self.hidden = Linear(engine, 4, 16, seed=1)
+        self.activation = GELU()
+        self.output = Linear(engine, 16, 2, seed=2)
 
     def parameters(self):
-        return self.hidden.parameters() + self.output.parameters();
+        return self.hidden.parameters() + self.output.parameters()
 
     def forward(self, engine, x):
-        x = self.hidden.forward(engine, x);
-        x = self.activation.forward(engine, x);
-        return self.output.forward(engine, x);
+        x = self.hidden.forward(engine, x)
+        x = self.activation.forward(engine, x)
+        return self.output.forward(engine, x)
 
     def backward(self, engine, dout):
-        dout = self.output.backward(engine, dout);
-        dout = self.activation.backward(engine, dout);
-        return self.hidden.backward(engine, dout);
+        dout = self.output.backward(engine, dout)
+        dout = self.activation.backward(engine, dout)
+        return self.hidden.backward(engine, dout)
 ```
 
 自定义模块需要保证：
@@ -249,13 +254,13 @@ class CustomMLP(Module):
 ### 5.4 嵌入层
 
 ```python
-from pyamdai import Embedding;
+from pyamdai import Embedding
 
-embedding = Embedding(engine, num_embeddings=100, dim=16, seed=1);
-indices = engine.from_host([1.0, 5.0, 7.0], 1, 3);
-output = embedding(engine, indices);  # 形状为 1 x 48。
-dout = engine.from_host([0.01] * 48, 1, 48);
-embedding.backward(engine, dout);
+embedding = Embedding(engine, num_embeddings=100, dim=16, seed=1)
+indices = engine.from_host([1.0, 5.0, 7.0], 1, 3)
+output = embedding(engine, indices)  # 形状为 1 x 48。
+dout = engine.from_host([0.01] * 48, 1, 48)
+embedding.backward(engine, dout)
 ```
 
 离散编号没有浮点梯度，因此 `Embedding.backward()` 返回 `None`，通常把嵌入层放在模型的输入端。
@@ -263,7 +268,7 @@ embedding.backward(engine, dout);
 ### 5.5 Transformer 块
 
 ```python
-from pyamdai import TransformerBlock;
+from pyamdai import TransformerBlock
 
 block = TransformerBlock(
     engine,
@@ -272,11 +277,11 @@ block = TransformerBlock(
     heads=4,
     hidden=256,
     seed=1,
-);
-x = engine.from_host([0.01] * (16 * 64), 16, 64);
-output = block(engine, x);
-dout = engine.from_host([0.001] * (16 * 64), 16, 64);
-dx = block.backward(engine, dout);
+)
+x = engine.from_host([0.01] * (16 * 64), 16, 64)
+output = block(engine, x)
+dout = engine.from_host([0.001] * (16 * 64), 16, 64)
+dx = block.backward(engine, dout)
 ```
 
 `dim` 必须能被 `heads` 整除。因果注意力会阻止每个位置访问未来位置。
@@ -286,11 +291,11 @@ dx = block.backward(engine, dout);
 ### 6.1 回归：MSELoss
 
 ```python
-from pyamdai import MSELoss;
+from pyamdai import MSELoss
 
-loss_fn = MSELoss();
-loss = loss_fn.forward(engine, prediction, target);
-dpred = loss_fn.backward(engine);
+loss_fn = MSELoss()
+loss = loss_fn.forward(engine, prediction, target)
+dpred = loss_fn.backward(engine)
 ```
 
 损失是所有元素的平均平方误差。
@@ -298,12 +303,12 @@ dpred = loss_fn.backward(engine);
 ### 6.2 二分类：BCELoss
 
 ```python
-from pyamdai import BCELoss, Sigmoid;
+from pyamdai import BCELoss, Sigmoid
 
-probability = Sigmoid().forward(engine, logits);
-loss_fn = BCELoss();
-loss = loss_fn.forward(engine, probability, target);
-dprobability = loss_fn.backward(engine);
+probability = Sigmoid().forward(engine, logits)
+loss_fn = BCELoss()
+loss = loss_fn.forward(engine, probability, target)
+dprobability = loss_fn.backward(engine)
 ```
 
 `BCELoss` 的输入是概率，不是未经过 Sigmoid 的 logits。
@@ -311,11 +316,11 @@ dprobability = loss_fn.backward(engine);
 ### 6.3 多分类：CrossEntropyLoss
 
 ```python
-from pyamdai import CrossEntropyLoss;
+from pyamdai import CrossEntropyLoss
 
-loss_fn = CrossEntropyLoss();
-loss = loss_fn.forward(engine, logits, class_ids);
-dlogits = loss_fn.backward(engine);
+loss_fn = CrossEntropyLoss()
+loss = loss_fn.forward(engine, logits, class_ids)
+dlogits = loss_fn.backward(engine)
 ```
 
 `logits` 的形状是 `样本数 x 类别数`，`class_ids` 是 `样本数 x 1` 的浮点张量，元素值表示类别编号。
@@ -325,11 +330,11 @@ dlogits = loss_fn.backward(engine);
 ### 7.1 优化器选择
 
 ```python
-from pyamdai import SGD, Adam, AdamW;
+from pyamdai import SGD, Adam, AdamW
 
-sgd = SGD(engine, model.parameters(), momentum=0.9, weight_decay=1e-4);
-adam = Adam(engine, model.parameters());
-adamw = AdamW(engine, model.parameters(), weight_decay=0.01);
+sgd = SGD(engine, model.parameters(), momentum=0.9, weight_decay=1e-4)
+adam = Adam(engine, model.parameters())
+adamw = AdamW(engine, model.parameters(), weight_decay=0.01)
 ```
 
 | 优化器 | 适用情况 |
@@ -343,7 +348,7 @@ adamw = AdamW(engine, model.parameters(), weight_decay=0.01);
 `Trainer` 负责梯度清零、学习率调度、可选梯度裁剪和优化器更新。
 
 ```python
-from pyamdai import Trainer;
+from pyamdai import Trainer
 
 trainer = Trainer(
     engine,
@@ -351,7 +356,7 @@ trainer = Trainer(
     lr=1e-3,
     warmup_steps=100,
     grad_clip=1.0,
-);
+)
 ```
 
 学习率先线性预热，再按余弦曲线退火到峰值的十分之一。`grad_clip=None` 表示不裁剪。
@@ -359,7 +364,7 @@ trainer = Trainer(
 也兼容直接传参数列表的写法：
 
 ```python
-trainer = Trainer(engine, model.parameters(), lr=1e-3, warmup_steps=100);
+trainer = Trainer(engine, model.parameters(), lr=1e-3, warmup_steps=100)
 ```
 
 这种方式默认使用 Adam。
@@ -369,12 +374,12 @@ trainer = Trainer(engine, model.parameters(), lr=1e-3, warmup_steps=100);
 不使用 `Trainer` 时：
 
 ```python
-optimizer.zero_grad(engine);
-output = model(engine, x);
-loss = loss_fn.forward(engine, output, y);
-model.backward(engine, loss_fn.backward(engine));
-optimizer.step(engine, lr=1e-3, step=1);
-engine.finish();
+optimizer.zero_grad(engine)
+output = model(engine, x)
+loss = loss_fn.forward(engine, output, y)
+model.backward(engine, loss_fn.backward(engine))
+optimizer.step(engine, lr=1e-3, step=1)
+engine.finish()
 ```
 
 ## 8. 数据加载
@@ -382,25 +387,25 @@ engine.finish();
 `TensorDataset` 把多个等长主机序列按样本位置组合，`DataLoader` 负责批处理和乱序。
 
 ```python
-from pyamdai import DataLoader, TensorDataset;
+from pyamdai import DataLoader, TensorDataset
 
 features = [
     [0.0, 0.0],
     [0.0, 1.0],
     [1.0, 0.0],
     [1.0, 1.0],
-];
-labels = [0, 1, 1, 0];
-dataset = TensorDataset(features, labels);
-loader = DataLoader(dataset, batch_size=2, shuffle=True, seed=42);
+]
+labels = [0, 1, 1, 0]
+dataset = TensorDataset(features, labels)
+loader = DataLoader(dataset, batch_size=2, shuffle=True, seed=42)
 
 for batch_features, batch_labels in loader:
     x = engine.from_host(
         [value for row in batch_features for value in row],
         len(batch_features),
         len(batch_features[0]),
-    );
-    y = engine.from_host([float(value) for value in batch_labels], len(batch_labels), 1);
+    )
+    y = engine.from_host([float(value) for value in batch_labels], len(batch_labels), 1)
 ```
 
 每次重新迭代 `DataLoader` 都会进入下一轮；开启 `shuffle=True` 后，轮次和种子共同决定乱序结果。
@@ -412,20 +417,20 @@ for batch_features, batch_labels in loader:
 评估前切换到评估模式，确保 Dropout 不再随机失活：
 
 ```python
-model.eval();
-logits = model(engine, x);
-model.train();
+model.eval()
+logits = model(engine, x)
+model.train()
 ```
 
 主机端指标：
 
 ```python
-from pyamdai import accuracy, confusion_matrix, mean_absolute_error, mean_squared_error;
+from pyamdai import accuracy, confusion_matrix, mean_absolute_error, mean_squared_error
 
-acc = accuracy([[0.1, 0.9], [0.8, 0.2]], [1, 0]);
-mae = mean_absolute_error([1.0, 2.0], [0.5, 2.5]);
-mse = mean_squared_error([1.0, 2.0], [0.5, 2.5]);
-matrix = confusion_matrix([0, 1, 1], [0, 1, 0]);
+acc = accuracy([[0.1, 0.9], [0.8, 0.2]], [1, 0])
+mae = mean_absolute_error([1.0, 2.0], [0.5, 2.5])
+mse = mean_squared_error([1.0, 2.0], [0.5, 2.5])
+matrix = confusion_matrix([0, 1, 1], [0, 1, 0])
 ```
 
 `accuracy()` 既接受类别编号，也接受逐样本概率行。混淆矩阵的行是真实类别，列是预测类别。
@@ -435,55 +440,42 @@ matrix = confusion_matrix([0, 1, 1], [0, 1, 0]);
 通用参数保存只记录参数数量和各张量形状、数值：
 
 ```python
-from pyamdai import load_parameters, save_parameters;
+from pyamdai import load_parameters, save_parameters
 
-save_parameters(engine, model, "checkpoints/mlp.bin");
-load_parameters(engine, model, "checkpoints/mlp.bin");
+save_parameters(engine, model, "checkpoints/mlp.bin")
+load_parameters(engine, model, "checkpoints/mlp.bin")
 ```
 
 加载前需要用相同结构重新创建模型，参数数量、顺序和形状必须一致。该文件不保存网络结构，也不保存优化器的一阶矩、二阶矩和训练步数。
 
-字符项目 Notebook 中的 `TransformerLM` 另有专用保存格式，会同时保存模型结构和字符词表，不应与通用参数文件混用。
+字符项目 Notebook 把权重交给上面两个函数，词表和结构尺寸写进同名 JSON。
 
-## 11. 运行字符语言模型 demo
+## 11. 运行字符语言模型示例
 
 ```powershell
-jupyter notebook ..\demo\character_transformer.ipynb
+jupyter notebook ..\项目：字符级语言模型\character_transformer.ipynb
 ```
 
-示例项目位于框架目录之外。字符项目的文本工具、完整 `TransformerLM`、训练、保存、加载和生成代码全部位于 Notebook 中，不需要额外的项目 Python 文件。
+示例项目与框架同级。Notebook 的第一个代码单元向上找到含 `PyAMDAI` 的工作区根并注入框架目录；`PyAMDC` 由框架自己定位，所以从项目目录或工作区根目录启动都能跑通。语料工具和模型组装留在 Notebook 里，层、损失、优化器与参数保存都直接用框架实现。
 
-修改常量定义单元可以更换语料、上下文长度、模型尺寸、训练步数和生成参数。`V_语料路径` 可以指向一个 UTF-8 文本文件，也可以指向包含 `.txt` 文件的目录。
+修改常量定义单元可以更换语料、上下文长度、模型尺寸、训练步数和生成参数。`CORPUS_PATH` 可以指向一个 UTF-8 文本文件，也可以指向包含 `.txt` 文件的目录。
 
 提示长度不能小于模型的上下文长度，提示字符必须存在于模型词表中。
 
 ## 12. 运行测试
 
 ```powershell
-python tests\test_framework.py
-python tests\test_ops.py
-python tests\test_training.py
+set PYAMDAI_DEMO=<工作区>\项目：字符级语言模型
+python -m unittest discover -s tests
 ```
 
-三个测试分别负责：
-
-- 通用层、损失、优化器、数据、指标和保存功能。
-- CPU 参考实现与中心差分数值校验。
-- 完整训练、保存加载和文本生成链路。
-
-第三个测试会读取框架同级的 `demo/character_transformer.ipynb`，demo 不在同级目录时会直接报错。
+测试覆盖通用功能、数值与梯度校验、端到端训练和文本生成。第三个测试通过 `PYAMDAI_DEMO` 找到字符级 Notebook，不需要改动测试文件。
 
 ## 13. 常见问题
 
 ### 找不到 PyAMDC
 
-先确认已经安装：
-
-```powershell
-pip show pyamdc
-```
-
-没有安装就执行 `pip install pyamdai`，PyAMDC 会作为依赖自动装好。
+先看工作区里 `PyAMDC/pyamdc/__init__.py` 是否存在，且 `PyAMDC` 与 `PyAMDAI` 是否同级。引导失败时会打印期望路径，按路径补齐目录即可；这里不会自动安装任何包。
 
 ### 找不到 AMD 显卡或 OpenCL
 
@@ -515,12 +507,6 @@ pip show pyamdc
 
 这些边界不影响使用框架开发全连接、分类、回归、嵌入、注意力和 Transformer 类项目，但新项目应先确认其数据形状能否映射到二维张量接口。
 
-## 15. 贡献与联系
+## 15. 边界与贡献
 
-欢迎提交问题复现、数值校验、通用算子和网络层。提交代码前请运行全部测试，具体项目示例放在框架包之外的 `demo`，不要放进 `pyamdai`。
-
-作者：谙弆悕博士（Ailan Anjuxi）  
-📫 邮箱：anjuxi.ME@outlook.com  
-📞 SIP 电话：'sip:anjuxi@sip.linphone.org'
-
-> © 2026 谙弆悕博士（Ailan Anjuxi），Licensed under the Apache License, Version 2.0.
+通用算子、网络层和数值校验都欢迎补充。提交前跑一遍测试；项目示例放在框架包之外，不要塞进 `pyamdai`。
