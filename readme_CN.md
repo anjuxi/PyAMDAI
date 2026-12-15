@@ -1,6 +1,6 @@
 # PyAMDAI
 
-PyAMDAI 是一个用纯 Python 写的 AI 框架，算力来自本机 AMD 显卡。它调用同级的 `pyamdc` 包和 OpenCL，提供张量计算、网络层、反向传播、损失函数、优化器、数据加载、评估指标和参数保存。
+PyAMDAI 是一个用纯 Python 写的 AI 框架，算力来自本机 AMD 显卡。它调用 `pyamdc` 包和 OpenCL，提供张量计算、网络层、反向传播、损失函数、优化器、数据加载、评估指标和参数保存。
 
 框架代码只放在 `pyamdai` 里，完整项目与它同级放置，例如 `项目：字符级语言模型/character_transformer.ipynb`。
 
@@ -20,21 +20,14 @@ PyAMDAI 是一个用纯 Python 写的 AI 框架，算力来自本机 AMD 显卡�
 
 当前版本是显式 `forward()` / `backward()`，没有自动微分，张量接口为二维 FP32。
 
-## 依赖与目录关系
+## 依赖
 
 - Windows、驱动自带 OpenCL 运行时的 AMD 显卡、Python 3.9 及以上（实测 3.11.9）。
-- 不依赖任何第三方 Python 包。
+- `pyamdc>=0.2.0` 是唯一的运行时依赖，pip 会自动装上；框架本身只用标准库。
 
-现阶段三层之间按相对位置调用，不走 `pip install`：
-
-```text
-工作区/
-├── PyAMDC/                  # 提供 pyamdc
-├── PyAMDAI/               # 提供 pyamdai（当前目录）
-└── 项目：字符级语言模型/    # 字符级 Transformer notebook
+```powershell
+pip install pyamdai
 ```
-
-`pyamdai/__init__.py` 在导入 `.tensor` 之前先调用 `ensure_sibling_pyamdc()`：它把 `<工作区>/PyAMDC` 插到 `sys.path` 最前面；找不到同级包时抛带具体路径的英文 `ImportError`，不静默回退到已安装版本。将来切回包管理时，删掉 `_bootstrap.py`、`__init__.py` 里的两行调用和 notebook 的自举单元即可，业务模块不用动。
 
 ## 快速开始
 
@@ -73,8 +66,7 @@ with Engine(0) as engine:
 ```text
 PyAMDAI/
 ├── pyamdai/
-│   ├── __init__.py         公共接口，含同级包引导调用
-│   ├── _bootstrap.py       PyAMDC 相对路径注入
+│   ├── __init__.py         公共接口
 │   ├── _version.py         版本号
 │   ├── activations.py      激活层与 Dropout
 │   ├── data.py             数据集与批处理
@@ -99,7 +91,7 @@ PyAMDAI/
 python -c "from pyamdai import Engine; print(Engine.list_devices()); engine = Engine(0); print(engine.info.device_name); engine.close()"
 ```
 
-字符级 notebook 可以从项目目录或工作区根目录打开。第一个代码单元向上定位工作区并注入 `PyAMDAI` 目录，`PyAMDC` 由框架自己定位。
+字符级 notebook 可以从项目目录或工作区根目录打开。第一个代码单元向上定位工作区并注入 `PyAMDAI` 目录，`pyamdc` 后端来自已安装的发行版。
 
 测试从当前目录运行，并给 notebook 加载器指定字符级项目位置：
 

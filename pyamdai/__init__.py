@@ -1,7 +1,3 @@
-# 先挂上同级 PyAMDC，再导入依赖它的张量模块。
-from ._bootstrap import ensure_sibling_pyamdc
-ensure_sibling_pyamdc()
-
 from ._version import __version__
 from .tensor import Engine, Tensor
 from .module import Module, Sequential

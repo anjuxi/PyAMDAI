@@ -1,6 +1,6 @@
 # PyAMDAI 使用教程
 
-PyAMDAI 是一个纯 Python AI 开发框架。它通过同级的 PyAMDC 调用 OpenCL，把张量计算、反向传播和参数更新放到本机 AMD 显卡上执行。框架本身不包含语料、字符词表或某个固定模型；具体项目（例如字符级语言模型）与框架同级放置，不随框架发布。
+PyAMDAI 是一个纯 Python AI 开发框架。它通过 PyAMDC 调用 OpenCL，把张量计算、反向传播和参数更新放到本机 AMD 显卡上执行。框架本身不包含语料、字符词表或某个固定模型；具体项目（例如字符级语言模型）与框架同级放置，不随框架发布。
 
 本教程从环境准备开始，依次介绍张量、网络层、损失函数、训练器、数据加载、评估、参数保存和 Transformer 示例。
 
@@ -38,18 +38,11 @@ flowchart TD
 - Windows。
 - 支持 OpenCL 的 AMD 显卡及驱动。
 - Python 3.9 或更高版本，当前测试环境为 Python 3.11.9。
-- 同级目录里的 PyAMDC，本阶段不走 pip 安装。
+- `pyamdc>=0.2.0`，pip 会自动装成运行时依赖。
 
-工作区按下面的结构摆放：
-
-```text
-工作区/
-├── PyAMDC/
-├── PyAMDAI/
-└── 项目：字符级语言模型/
+```powershell
+pip install pyamdai
 ```
-
-`pyamdai/__init__.py` 在导入张量模块前调用 `ensure_sibling_pyamdc()`，把 `<工作区>/PyAMDC` 插入 `sys.path`；同级包缺失时抛带具体路径的英文 `ImportError`，不会去 site-packages 里找另一份。框架不需要 NumPy、PyTorch 或其他第三方 Python 包。
 
 ### 2.2 检查后端
 
@@ -456,7 +449,7 @@ load_parameters(engine, model, "checkpoints/mlp.bin")
 jupyter notebook ..\项目：字符级语言模型\character_transformer.ipynb
 ```
 
-示例项目与框架同级。Notebook 的第一个代码单元向上找到含 `PyAMDAI` 的工作区根并注入框架目录；`PyAMDC` 由框架自己定位，所以从项目目录或工作区根目录启动都能跑通。语料工具和模型组装留在 Notebook 里，层、损失、优化器与参数保存都直接用框架实现。
+示例项目与框架同级。Notebook 的第一个代码单元向上找到含 `PyAMDAI` 的工作区根并注入框架目录；`pyamdc` 后端来自已安装的发行版，所以从项目目录或工作区根目录启动都能跑通。语料工具和模型组装留在 Notebook 里，层、损失、优化器与参数保存都直接用框架实现。
 
 修改常量定义单元可以更换语料、上下文长度、模型尺寸、训练步数和生成参数。`CORPUS_PATH` 可以指向一个 UTF-8 文本文件，也可以指向包含 `.txt` 文件的目录。
 
@@ -475,7 +468,7 @@ python -m unittest discover -s tests
 
 ### 找不到 PyAMDC
 
-先看工作区里 `PyAMDC/pyamdc/__init__.py` 是否存在，且 `PyAMDC` 与 `PyAMDAI` 是否同级。引导失败时会打印期望路径，按路径补齐目录即可；这里不会自动安装任何包。
+确认 `python -c "import pyamdc; print(pyamdc.__file__)"` 能跑通；报 `ModuleNotFoundError` 就执行 `pip install "pyamdc>=0.2.0"`。升级到 0.2.0 之前没有 `AI_KERNELS`，旧版本会在这步失败。
 
 ### 找不到 AMD 显卡或 OpenCL
 

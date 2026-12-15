@@ -1,6 +1,6 @@
 # PyAMDAI
 
-PyAMDAI is a pure-Python AI framework backed by a local AMD GPU. It uses the sibling `pyamdc` package and OpenCL for tensor operations, layers, backpropagation, losses, optimizers, data loading, metrics, and parameter persistence.
+PyAMDAI is a pure-Python AI framework backed by a local AMD GPU. It uses the `pyamdc` package and OpenCL for tensor operations, layers, backpropagation, losses, optimizers, data loading, metrics, and parameter persistence.
 
 Framework code stays in `pyamdai`. Complete projects live next to it, for example `项目：字符级语言模型/character_transformer.ipynb`.
 
@@ -20,21 +20,14 @@ Framework code stays in `pyamdai`. Complete projects live next to it, for exampl
 
 The public API is `forward()` / `backward()` with explicit calls; there is no autodiff. Tensors are two-dimensional FP32.
 
-## Dependencies and layout
+## Dependencies
 
 - Windows, an AMD GPU with OpenCL in the driver, Python 3.9 or newer (tested on 3.11.9).
-- No third-party Python packages.
+- `pyamdc>=0.2.0` is the only runtime dependency and pip pulls it in automatically. The framework itself uses only the Python standard library.
 
-At this stage the three layers call each other by relative location, not through `pip install`:
-
-```text
-Workspace/
-├── PyAMDC/                  # provides pyamdc
-├── PyAMDAI/               # provides pyamdai (this directory)
-└── 项目：字符级语言模型/    # character-level Transformer notebook
+```powershell
+pip install pyamdai
 ```
-
-`pyamdai/__init__.py` calls `ensure_sibling_pyamdc()` before importing `.tensor`. The helper inserts `<workspace>/PyAMDC` at the front of `sys.path`; if the sibling is missing it raises an English `ImportError` with the expected path. There is no silent fallback to an installed distribution. To go back to package management later, remove `_bootstrap.py`, its two call lines in `__init__.py`, and the notebook's own bootstrap cell — the business modules stay untouched.
 
 ## Quick start
 
@@ -73,8 +66,7 @@ Save and restore parameters with `save_parameters(engine, model, path)` and `loa
 ```text
 PyAMDAI/
 ├── pyamdai/
-│   ├── __init__.py          public API, sibling bootstrap
-│   ├── _bootstrap.py        relative-path injection for PyAMDC
+│   ├── __init__.py          public API
 │   ├── _version.py          version string
 │   ├── activations.py       activation layers and Dropout
 │   ├── data.py              datasets and batching
@@ -99,7 +91,7 @@ Check the backend:
 python -c "from pyamdai import Engine; print(Engine.list_devices()); engine = Engine(0); print(engine.info.device_name); engine.close()"
 ```
 
-Run the character-level notebook from its own directory or from the workspace root. Its first code cell locates the workspace and injects the `PyAMDAI` directory; the framework locates `PyAMDC` itself.
+Run the character-level notebook from its own directory or from the workspace root. Its first code cell locates the workspace and injects the `PyAMDAI` directory; the `pyamdc` backend comes from the installed distribution.
 
 Run the tests from this directory, pointing the notebook loader at the character-level project:
 
