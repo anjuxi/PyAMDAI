@@ -11,6 +11,7 @@ PyAMDAI 当前提供以下能力：
 - 二维 FP32 显存张量和主机数据互传。
 - 矩阵乘法、转置矩阵乘法、逐元素运算和矩形区域操作。
 - 线性层、层归一化、嵌入层、多头因果注意力和 Transformer 块。
+- RMSNorm、SiLU、SwiGLU、旋转位置编码和分组查询注意力。
 - ReLU、GELU、Sigmoid、Tanh、Softmax 和 Dropout。
 - 均方误差、二元交叉熵和分类交叉熵。
 - SGD、Adam、AdamW、梯度裁剪和学习率调度。
@@ -29,7 +30,7 @@ flowchart TD
     F --> G[本机 AMD 显卡]
 ```
 
-需要注意：当前版本采用显式 `forward()` 和 `backward()`，不是自动微分框架。每层会保存最近一次前向传播需要的缓存，因此应先完成一次前向，再立即执行对应的反向。
+当前版本要显式调用 `forward()` 和 `backward()`，没有自动微分。每层只缓存最近一次前向的中间结果，所以前向之后要马上做对应反向。
 
 ## 2. 环境准备
 
@@ -38,7 +39,7 @@ flowchart TD
 - Windows。
 - 支持 OpenCL 的 AMD 显卡及驱动。
 - Python 3.9 或更高版本，当前测试环境为 Python 3.11.9。
-- `pyamdc>=0.2.0`，pip 会自动装成运行时依赖。
+- `pyamdc>=0.2.1`，pip 会自动装成运行时依赖。
 
 ```powershell
 pip install pyamdai
@@ -304,7 +305,7 @@ loss = loss_fn.forward(engine, probability, target)
 dprobability = loss_fn.backward(engine)
 ```
 
-`BCELoss` 的输入是概率，不是未经过 Sigmoid 的 logits。
+`BCELoss` 的输入应为经过 Sigmoid 的概率，直接传 logits 会算错。
 
 ### 6.3 多分类：CrossEntropyLoss
 
@@ -446,7 +447,7 @@ load_parameters(engine, model, "checkpoints/mlp.bin")
 ## 11. 运行字符语言模型示例
 
 ```powershell
-jupyter notebook ..\项目：字符级语言模型\character_transformer.ipynb
+jupyter notebook ..\项目\Clen1-char_LLM\Clen1-char_LLM.ipynb
 ```
 
 示例项目与框架同级。Notebook 的第一个代码单元向上找到含 `PyAMDAI` 的工作区根并注入框架目录；`pyamdc` 后端来自已安装的发行版，所以从项目目录或工作区根目录启动都能跑通。语料工具和模型组装留在 Notebook 里，层、损失、优化器与参数保存都直接用框架实现。
@@ -458,17 +459,16 @@ jupyter notebook ..\项目：字符级语言模型\character_transformer.ipynb
 ## 12. 运行测试
 
 ```powershell
-set PYAMDAI_DEMO=<工作区>\项目：字符级语言模型
 python -m unittest discover -s tests
 ```
 
-测试覆盖通用功能、数值与梯度校验、端到端训练和文本生成。第三个测试通过 `PYAMDAI_DEMO` 找到字符级 Notebook，不需要改动测试文件。
+测试覆盖通用功能、数值与梯度校验、参数校验、端到端训练和文本生成。加载器默认在仓库同级的 `..\项目\Clen1-char_LLM` 找字符级 Notebook，放在别处时用 `PYAMDAI_DEMO` 指定目录。
 
 ## 13. 常见问题
 
 ### 找不到 PyAMDC
 
-确认 `python -c "import pyamdc; print(pyamdc.__file__)"` 能跑通；报 `ModuleNotFoundError` 就执行 `pip install "pyamdc>=0.2.0"`。升级到 0.2.0 之前没有 `AI_KERNELS`，旧版本会在这步失败。
+确认 `python -c "import pyamdc; print(pyamdc.__file__)"` 能跑通；报 `ModuleNotFoundError` 就执行 `pip install "pyamdc>=0.2.1"`。0.2.1 之前的版本缺少 RMSNorm、SiLU 和 RoPE 内核，`Engine` 初始化时会报找不到内核。
 
 ### 找不到 AMD 显卡或 OpenCL
 
@@ -490,7 +490,7 @@ python -m unittest discover -s tests
 
 内置层保存最近一次前向缓存。不要连续执行多次前向后，再试图按相反顺序恢复各次缓存；每次前向后应立即执行对应反向。
 
-## 14. 当前边界
+## 14. 已知限制
 
 - 当前张量是二维 FP32，不提供任意维度张量类型。
 - 计算后端是 AMD OpenCL，不提供 CPU 或 CUDA 后端。
@@ -498,8 +498,8 @@ python -m unittest discover -s tests
 - 通用参数文件不包含模型结构和优化器状态。
 - 大型模型需要自己控制批次、上下文和缓存规模，避免显存不足。
 
-这些边界不影响使用框架开发全连接、分类、回归、嵌入、注意力和 Transformer 类项目，但新项目应先确认其数据形状能否映射到二维张量接口。
+全连接、分类、回归、嵌入、注意力和 Transformer 类项目都能用这套接口实现；新项目动手前，先确认数据形状能映射到二维张量接口。
 
-## 15. 边界与贡献
+## 15. 参与贡献
 
 通用算子、网络层和数值校验都欢迎补充。提交前跑一遍测试；项目示例放在框架包之外，不要塞进 `pyamdai`。

@@ -2,7 +2,7 @@
 
 PyAMDAI is a pure-Python AI framework backed by a local AMD GPU. It uses the `pyamdc` package and OpenCL for tensor operations, layers, backpropagation, losses, optimizers, data loading, metrics, and parameter persistence.
 
-Framework code stays in `pyamdai`. Complete projects live next to it, for example `项目：字符级语言模型/character_transformer.ipynb`.
+Framework code stays in `pyamdai`. Complete projects live next to it, for example `项目/Clen1-char_LLM/Clen1-char_LLM.ipynb`.
 
 - [中文说明](readme_CN.md)
 - [中文教程](tutorial.md)
@@ -12,6 +12,7 @@ Framework code stays in `pyamdai`. Complete projects live next to it, for exampl
 - Two-dimensional FP32 device tensors with host transfers.
 - GEMM, element-wise operators, rectangular copies, and reductions.
 - Linear, LayerNorm, Embedding, multi-head causal attention, Transformer blocks.
+- RMSNorm, SiLU, SwiGLU, rotary embedding, grouped-query attention.
 - ReLU, GELU, Sigmoid, Tanh, Softmax, Dropout.
 - MSE, BCE, softmax cross-entropy and their backward passes.
 - SGD, Adam, AdamW, gradient clipping, warmup, cosine decay.
@@ -23,7 +24,7 @@ The public API is `forward()` / `backward()` with explicit calls; there is no au
 ## Dependencies
 
 - Windows, an AMD GPU with OpenCL in the driver, Python 3.9 or newer (tested on 3.11.9).
-- `pyamdc>=0.2.0` is the only runtime dependency and pip pulls it in automatically. The framework itself uses only the Python standard library.
+- `pyamdc>=0.2.1` is the only runtime dependency and pip pulls it in automatically. The framework itself uses only the Python standard library.
 
 ```powershell
 pip install pyamdai
@@ -73,14 +74,15 @@ PyAMDAI/
 │   ├── layers.py            parameters and layers
 │   ├── losses.py            loss functions
 │   ├── metrics.py           evaluation metrics
+│   ├── modern.py            RMSNorm, SiLU, SwiGLU, RoPE, GQA
 │   ├── module.py            Module and Sequential
 │   ├── optim.py             optimizers, gradient clipping
 │   ├── serialization.py     parameter I/O
 │   ├── tensor.py            tensor and operator engine
 │   └── trainer.py           trainer and LR schedule
-├── tests/                   existing unittest suite
+├── tests/                   unittest suite
 ├── tutorial.md              detailed Chinese tutorial
-└── readme*.md               this documentation
+└── readme_CN.md             Chinese readme
 ```
 
 ## Usage
@@ -91,14 +93,15 @@ Check the backend:
 python -c "from pyamdai import Engine; print(Engine.list_devices()); engine = Engine(0); print(engine.info.device_name); engine.close()"
 ```
 
-Run the character-level notebook from its own directory or from the workspace root. Its first code cell locates the workspace and injects the `PyAMDAI` directory; the `pyamdc` backend comes from the installed distribution.
+Run the character-level notebook from its project directory or from the workspace root. Its first code cell locates the workspace and injects the `PyAMDAI` directory; the `pyamdc` backend comes from the installed distribution.
 
-Run the tests from this directory, pointing the notebook loader at the character-level project:
+Run the tests from this directory:
 
 ```powershell
-set PYAMDAI_DEMO=<workspace>\项目：字符级语言模型
 python -m unittest discover -s tests
 ```
+
+The loader looks for the character-level notebook in `..\项目\Clen1-char_LLM`; set `PYAMDAI_DEMO` to point it at another directory.
 
 The detailed tutorial covers tensors, layers, custom modules, losses, optimizers, data loading, evaluation, persistence, and the notebook example: [tutorial.md](tutorial.md).
 

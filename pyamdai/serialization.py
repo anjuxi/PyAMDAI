@@ -21,29 +21,30 @@ def save_parameters(engine, parameters, path):
             file.write(struct.pack(SHAPE_FMT, value.rows, value.cols))
             file.write(array("f", engine.to_host(value)).tobytes())
 def load_parameters(engine, parameters, path):
-    # 读回时逐项校验魔数、个数、形状与字节长度，避免错位装载。
+    # 逐个张量读入并校验，大文件不必整份读进主机内存。
     parameters = _parameter_list(parameters)
-    data = Path(path).read_bytes()
     header_size = struct.calcsize(HEADER_FMT)
-    if len(data) < header_size:
-        raise ValueError("Parameter file is too short.")
-    magic, count = struct.unpack_from(HEADER_FMT, data)
-    if magic != WEIGHTS_MAGIC or count != len(parameters):
-        raise ValueError("Parameter file format or parameter count mismatch.")
-    offset = header_size
-    for parameter in parameters:
-        if offset + struct.calcsize(SHAPE_FMT) > len(data):
-            raise ValueError("Parameter file is missing shape information.")
-        rows, cols = struct.unpack_from(SHAPE_FMT, data, offset)
-        offset += struct.calcsize(SHAPE_FMT)
-        if (rows, cols) != parameter.value.shape:
-            raise ValueError("Tensor shape in the parameter file does not match.")
-        byte_count = rows * cols * 4
-        if offset + byte_count > len(data):
-            raise ValueError("Tensor data in the parameter file is incomplete.")
-        values = array("f")
-        values.frombytes(data[offset:offset + byte_count])
-        parameter.value = engine.from_host(values.tolist(), rows, cols)
-        offset += byte_count
-    if offset != len(data):
-        raise ValueError("Trailing data in the parameter file.")
+    shape_size = struct.calcsize(SHAPE_FMT)
+    with Path(path).open("rb") as file:
+        header = file.read(header_size)
+        if len(header) < header_size:
+            raise ValueError("Parameter file is too short.")
+        magic, count = struct.unpack_from(HEADER_FMT, header)
+        if magic != WEIGHTS_MAGIC or count != len(parameters):
+            raise ValueError("Parameter file format or parameter count mismatch.")
+        for parameter in parameters:
+            shape_data = file.read(shape_size)
+            if len(shape_data) < shape_size:
+                raise ValueError("Parameter file is missing shape information.")
+            rows, cols = struct.unpack_from(SHAPE_FMT, shape_data)
+            if (rows, cols) != parameter.value.shape:
+                raise ValueError("Tensor shape in the parameter file does not match.")
+            byte_count = rows * cols * 4
+            payload = file.read(byte_count)
+            if len(payload) < byte_count:
+                raise ValueError("Tensor data in the parameter file is incomplete.")
+            values = array("f")
+            values.frombytes(payload)
+            parameter.value = engine.from_host(values.tolist(), rows, cols)
+        if file.read(1):
+            raise ValueError("Trailing data in the parameter file.")

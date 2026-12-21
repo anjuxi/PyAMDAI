@@ -1,4 +1,4 @@
-# 通用框架功能测试：激活、损失、组网、优化器、数据、指标和args读写。
+# 通用框架功能测试：激活、损失、组网、优化器、数据、指标和参数读写。
 import math;
 import sys;
 import tempfile;
@@ -16,25 +16,16 @@ from pyamdai.tensor import Engine;
 
 
 def require(condition, name):
-    # 功能：断言一项功能检查并打印结果。
-    # args：condition 是布尔结果，name 是检查name。
-    # 返回值：无，failures时抛出 AssertionError。
     if not condition:
         raise AssertionError(f"{name} 未通过。");
     print(f"[校验] {name} 通过！");
 
 
 def close_enough(got, want, tolerance=2e-5):
-    # 功能：判断浮点结果是否足够接近。
-    # args：got 和 want 是结果，tolerance 是绝对容差。
-    # 返回值：布尔值。
     return abs(got - want) <= tolerance;
 
 
 def test_activations(engine):
-    # 功能：对新增激活层做中心差分梯度检查。
-    # args：engine 是张量引擎。
-    # 返回值：无。
     x_values = [-1.2, -0.3, 0.4, 0.7, 1.1, -0.8];
     dout_values = [0.2, -0.4, 0.7, 0.5, -0.1, 0.9];
     for layer in [ReLU(), GELU(), Sigmoid(), Tanh(), Softmax()]:
@@ -45,9 +36,6 @@ def test_activations(engine):
         index = max(range(len(dx_host)), key=lambda item: abs(dx_host[item]));
 
         def loss_of(values):
-            # 功能：计算激活输出与固定权重的点积。
-            # args：values 是主机输入。
-            # 返回值：标量损失。
             output = layer.forward(engine, engine.from_host(values, 2, 3));
             return sum(a * b for a, b in zip(engine.to_host(output), dout_values));
 
@@ -63,9 +51,6 @@ def test_activations(engine):
 
 
 def test_losses(engine):
-    # 功能：验证 MSE、BCE 和分类交叉熵的损失与梯度。
-    # args：engine 是张量引擎。
-    # 返回值：无。
     pred = engine.from_host([1.0, 2.0, 3.0, 4.0], 2, 2);
     target = engine.from_host([0.0, 2.5, 2.0, 5.0], 2, 2);
     mse = MSELoss();
@@ -92,9 +77,6 @@ def test_losses(engine):
 
 
 def test_module_and_dropout(engine):
-    # 功能：验证顺序组网、状态切换和 Dropout 行为。
-    # args：engine 是张量引擎。
-    # 返回值：无。
     model = Sequential(Linear(engine, 3, 4, seed=1), Tanh(), Linear(engine, 4, 2, seed=2));
     x = engine.from_host([0.1, 0.2, 0.3, 0.4, 0.5, 0.6], 2, 3);
     output = model(engine, x);
@@ -112,9 +94,6 @@ def test_module_and_dropout(engine):
 
 
 def test_embedding_and_optimizers(engine):
-    # 功能：验证嵌入层、SGD、AdamW 和梯度裁剪。
-    # args：engine 是张量引擎。
-    # 返回值：无。
     embedding = Embedding(engine, 5, 3, seed=4);
     indices = engine.from_host([1.0, 2.0], 2, 1);
     output = embedding.forward(engine, indices);
@@ -138,9 +117,6 @@ def test_embedding_and_optimizers(engine):
 
 
 def test_data_metrics_and_serialization(engine):
-    # 功能：验证数据批处理、指标和通用args文件。
-    # args：engine 是张量引擎。
-    # 返回值：无。
     dataset = TensorDataset([0, 1, 2, 3, 4], [0, 2, 4, 6, 8]);
     loader = DataLoader(dataset, 2, shuffle=False);
     batches = list(loader);
@@ -161,13 +137,10 @@ def test_data_metrics_and_serialization(engine):
             engine.fill(parameter.value, 0.0);
         load_parameters(engine, model, path);
         restored = [engine.to_host(item.value) for item in model.parameters()];
-    require(all(a == b for group_a, group_b in zip(expected, restored) for a, b in zip(group_a, group_b)), "通用args保存加载");
+    require(all(a == b for group_a, group_b in zip(expected, restored) for a, b in zip(group_a, group_b)), "通用参数保存加载");
 
 
 def main():
-    # 功能：运行全部通用功能检查。
-    # args：无。
-    # 返回值：成功为零。
     with Engine() as engine:
         test_activations(engine);
         test_losses(engine);

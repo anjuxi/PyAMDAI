@@ -33,6 +33,8 @@ class Engine:
             "sigmoid_fwd", "sigmoid_bwd", "tanh_fwd", "tanh_bwd", "multiply_values",
             "softmax_fwd", "mse_fwd", "mse_bwd", "bce_fwd", "bce_bwd",
             "sgd_momentum_update", "adamw_update", "sum_squares",
+            "silu_fwd", "silu_bwd", "rmsnorm_fwd", "rmsnorm_bwd",
+            "rmsnorm_param_grad", "rope_fwd", "rope_bwd",
         ]
         self._kernels = {name: self._gpu.get_kernel(self._program, name) for name in names}
     @property
@@ -67,7 +69,15 @@ class Engine:
                 raise ValueError(f"Tensor {name} must be positive.")
         return Tensor(self._gpu.alloc_buffer(rows * cols * 4, CL_MEM_READ_WRITE), rows, cols)
     def _check_indices(self, indices, limit, what):
-        # 索引越界会让 OpenCL 内核越界读表；在主机侧拦住，代价是一次小批量下载。
+        # 索引越界会让 OpenCL 内核越界读表，在主机侧拦住。
+        # 校验结果按 (表行数, 用途) 缓存在张量上，省掉每个前向的整批下载。
+        cache_key = ("indices_ok", limit, what)
+        checked = getattr(indices, "_validations", None)
+        if checked is None:
+            checked = set()
+            indices._validations = checked
+        if cache_key in checked:
+            return
         values = self.to_host(indices)
         for value in values:
             if not math.isfinite(value) or value != int(value):
@@ -75,10 +85,12 @@ class Engine:
             index = int(value)
             if not 0 <= index < limit:
                 raise IndexError(f"{what} index {index} is outside [0, {limit}).")
+        checked.add(cache_key)
 
     def zeros(self, rows, cols):
         result = self._allocate(rows, cols)
-        self.fill(result, 0.0)
+        # 直接用驱动的 fill_buffer，比启动 fill_value 内核少一次入队。
+        self._gpu.fill_buffer(result.buf, 0)
         return result
     def from_host(self, values, rows, cols):
         if len(values) != rows * cols:
@@ -149,7 +161,7 @@ class Engine:
         self._run("layernorm_fwd", x.rows * ROW_GROUP, ROW_GROUP)
         return y, mean, inv_std
     def layernorm_backward(self, x, gamma, dout, mean, inv_std, dgamma, dbeta):
-        # 均值和方差留到反向复用，避免第二次遍历整行。
+        # mean 和 inv_std 留给反向复用。
         dx = self._allocate(x.rows, x.cols)
         self._set_args("layernorm_bwd", [x, gamma, dout, mean, inv_std, dx, x.cols])
         self._run("layernorm_bwd", x.rows * ROW_GROUP, ROW_GROUP)
@@ -318,5 +330,38 @@ class Engine:
         self._set_args("sum_squares", [tensor, result, tensor.count()])
         self._run("sum_squares", ROW_GROUP, ROW_GROUP)
         return self.to_host(result)[0]
+    def silu(self, tensor, inplace=True):
+        # SiLU(x) = x * sigmoid(x)，SwiGLU 的门控激活。
+        target = tensor if inplace else self.clone(tensor)
+        self._set_args("silu_fwd", [target, target.count()])
+        self._run("silu_fwd", target.count())
+        return target
+    def silu_backward(self, x, dx):
+        # x 是前向输入原值，dx 会被原地乘上 silu 导数。
+        self._set_args("silu_bwd", [x, dx, dx.count()])
+        self._run("silu_bwd", dx.count())
+        return dx
+    def rmsnorm_forward(self, x, gamma, eps=1e-6):
+        # 按行 RMS 归一化，只缩放不平移；inv 供反向复用。
+        y = self._allocate(x.rows, x.cols)
+        inv = self._allocate(x.rows, 1)
+        self._set_args("rmsnorm_fwd", [x, gamma, y, inv, x.cols, float(eps)])
+        self._run("rmsnorm_fwd", x.rows * ROW_GROUP, ROW_GROUP)
+        return y, inv
+    def rmsnorm_backward(self, x, gamma, dout, inv, dgamma):
+        dx = self._allocate(x.rows, x.cols)
+        self._set_args("rmsnorm_bwd", [x, gamma, dout, inv, dx, x.cols])
+        self._run("rmsnorm_bwd", x.rows * ROW_GROUP, ROW_GROUP)
+        self._set_args("rmsnorm_param_grad", [x, dout, inv, dgamma, x.rows, x.cols])
+        self._run("rmsnorm_param_grad", x.cols, COL_GROUP)
+        return dx
+    def rope(self, x, dim, heads, head_dim, base=10000.0, backward=False, inplace=False):
+        # 每个 work-item 只读写自己那一对相邻维度，可以原地计算省掉一次分配。
+        result = x if inplace else self._allocate(x.rows, x.cols)
+        kernel = "rope_bwd" if backward else "rope_fwd"
+        total = x.rows * (dim // 2)
+        self._set_args(kernel, [x, result, dim, heads, head_dim, float(base), total])
+        self._run(kernel, total)
+        return result
     def finish(self):
         self._gpu.synchronize()
