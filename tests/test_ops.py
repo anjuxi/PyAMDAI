@@ -6,11 +6,9 @@ from pathlib import Path;
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]));
 
-from notebook_loader import load_notebook_definitions;
+from tiny_model import TinyTransformerLM;
 from pyamdai.layers import CausalSelfAttention;
 from pyamdai.tensor import Engine;
-
-TransformerLM = load_notebook_definitions()["TransformerLM"];
 
 failures = [];
 
@@ -163,7 +161,7 @@ def test_attention(engine):
 
 
 def test_transformer(engine):
-    model = TransformerLM(engine, 4, 8, 2, 1, 16, 10);
+    model = TinyTransformerLM(engine, 4, 8, 2, 1, 16, 10);
     index = engine.from_host([1.0, 2.0, 3.0, 4.0], 4, 1);
     target = engine.from_host([2.0, 3.0, 4.0, 5.0], 4, 1);
 

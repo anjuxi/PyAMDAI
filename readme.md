@@ -2,7 +2,7 @@
 
 PyAMDAI is a pure-Python AI framework backed by a local AMD GPU. It uses the `pyamdc` package and OpenCL for tensor operations, layers, backpropagation, losses, optimizers, data loading, metrics, and parameter persistence.
 
-Framework code stays in `pyamdai`. Complete projects live next to it, for example `项目/Clen1-char_LLM/Clen1-char_LLM.ipynb`.
+Framework code stays in `pyamdai`; models and training scripts are built on top of it.
 
 - [中文说明](readme_CN.md)
 - [中文教程](tutorial.md)
@@ -93,17 +93,15 @@ Check the backend:
 python -c "from pyamdai import Engine; print(Engine.list_devices()); engine = Engine(0); print(engine.info.device_name); engine.close()"
 ```
 
-Run the character-level notebook from its project directory or from the workspace root. Its first code cell locates the workspace and injects the `PyAMDAI` directory; the `pyamdc` backend comes from the installed distribution.
-
 Run the tests from this directory:
 
 ```powershell
 python -m unittest discover -s tests
 ```
 
-The loader looks for the character-level notebook in `..\项目\Clen1-char_LLM`; set `PYAMDAI_DEMO` to point it at another directory.
+The tests ship a small Transformer model and text helpers, with no external project or Notebook required.
 
-The detailed tutorial covers tensors, layers, custom modules, losses, optimizers, data loading, evaluation, persistence, and the notebook example: [tutorial.md](tutorial.md).
+The detailed tutorial covers tensors, layers, custom modules, losses, optimizers, data loading, evaluation, and parameter persistence: [tutorial.md](tutorial.md).
 
 ## License
 

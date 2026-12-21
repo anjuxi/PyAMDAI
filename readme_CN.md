@@ -2,7 +2,7 @@
 
 PyAMDAI 是一个用纯 Python 写的 AI 框架，算力来自本机 AMD 显卡。它调用 `pyamdc` 包和 OpenCL，提供张量计算、网络层、反向传播、损失函数、优化器、数据加载、评估指标和参数保存。
 
-框架代码只放在 `pyamdai` 里，完整项目与它同级放置，例如 `项目/Clen1-char_LLM/Clen1-char_LLM.ipynb`。
+框架代码只放在 `pyamdai` 里，模型和训练脚本在它之上自行组织。
 
 - [English](readme.md)
 - [中文教程](tutorial.md)
@@ -93,17 +93,15 @@ PyAMDAI/
 python -c "from pyamdai import Engine; print(Engine.list_devices()); engine = Engine(0); print(engine.info.device_name); engine.close()"
 ```
 
-字符级 notebook 可以从项目目录或工作区根目录打开。第一个代码单元向上定位工作区并注入 `PyAMDAI` 目录，`pyamdc` 后端来自已安装的发行版。
-
 测试从当前目录运行：
 
 ```powershell
 python -m unittest discover -s tests
 ```
 
-加载器默认在仓库同级的 `..\项目\Clen1-char_LLM` 找字符级 Notebook，换位置时用 `PYAMDAI_DEMO` 指定目录。
+测试自带小型 Transformer 模型与文本工具，不依赖外部项目或 Notebook。
 
-详细教程涵盖张量、网络层、自定义模块、损失、优化器、数据加载、评估、参数保存和 notebook 示例：[tutorial.md](tutorial.md)。
+详细教程涵盖张量、网络层、自定义模块、损失、优化器、数据加载、评估和参数保存：[tutorial.md](tutorial.md)。
 
 ## 许可证
 
